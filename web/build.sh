@@ -25,9 +25,7 @@ fetch_tiny386 "$HERE"/web/patches/*.patch
 # web/patches/ change tiny386 for this build only (fetch_tiny386 above applies them):
 #   fast-pd-compare-branch  a CMP or TEST and the JNE, JAE or JE after it run as one step
 #   vbe-indexed-scanline    the console's 256-colour lines are drawn by a loop of their own
-#   x87-predecode           x87 register instructions and FLD/FST/FSTP of doubles run in decoded blocks
-#                           (without it, every x87 instruction left its block: awk 14% slower than without
-#                           pre-decoding)
+# (A third one, x87 instructions in decoded blocks, is part of tiny386 itself since 71c70d1.)
 # Measured in Sprig 1.6.1 (2026-11-19), against the fast path alone: gzip, md5sum, shell loops, ls -lR and
 # starting programs take 16 to 26% less time, awk's floating point 15%.
 T=$WORK/tiny386-$TINY386/wasm
