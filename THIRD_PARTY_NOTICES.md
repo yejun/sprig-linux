@@ -4,7 +4,8 @@ This repository's own files (the build scripts, the configuration, the root file
 documentation) are under the MIT licence in [LICENSE](LICENSE). The patches in `patches/` and `busybox-patches/`
 change the Linux kernel and BusyBox and are offered under those programs' licence, GPL-2.0; those in
 `lynx-patches/` change lynx, under its licence, GPL-2.0; `frotz-patches/` change Frotz, under its licence,
-GPL-2.0-or-later; `dialog-patches/` change dialog, under its licence, LGPL-2.1.
+GPL-2.0-or-later; `dialog-patches/` change dialog, under its licence, LGPL-2.1; `ncurses-patches/` change ncurses,
+under its licence (MIT-style, X11); `cmatrix-patches/` change CMatrix, under its licence, GPL-3.0-or-later.
 
 The web page (`web/`, on GitHub Pages) runs tiny386 compiled to WebAssembly: [tiny386](https://github.com/hchunhui/tiny386)
 0894a68's emulator (with its fast path and pre-decoding, `fast/`) and its `wasm/` port with its small C library,
@@ -29,7 +30,7 @@ upstream archive, with their SHA-256 in `BUILDINFO`); `build.sh` and `extras.sh`
 | [musl](https://musl.libc.org) | 1.2.6 | MIT | the image: tcc's C library (`/usr/include`, `/usr/lib`) |
 | [Dropbear](https://matt.ucc.asn.au/dropbear/dropbear.html) | 2026.94 | MIT, with parts under other permissive licences (see its LICENSE) | the image: SSH server and client |
 | [gpm](https://www.nico.schottelius.org/software/gpm/) | 1.20.7 | GPL-2.0-or-later | the image: the console mouse |
-| [ncurses](https://invisible-island.net/ncurses/) | 6.6 | MIT-style (X11) | the image: in the full-screen programs (nano, htop, lynx, mc, ncdu, frotz), terminal descriptions |
+| [ncurses](https://invisible-island.net/ncurses/) | 6.6, with ncurses-patches/ | MIT-style (X11) | the image: in the full-screen programs (nano, htop, lynx, mc, ncdu, frotz), terminal descriptions |
 | [GNU nano](https://www.nano-editor.org) | 9.3 | GPL-3.0-or-later | the image |
 | [htop](https://htop.dev) | 3.5.3 | GPL-2.0-or-later | the image |
 | [Lua](https://www.lua.org) | 5.5.1 | MIT | the image |
@@ -49,6 +50,6 @@ upstream archive, with their SHA-256 in `BUILDINFO`); `build.sh` and `extras.sh`
 | Zork I, II and III ([historicalsource](https://github.com/historicalsource/zork1)) | the compiled stories at 97b7b3d, 3da9661, 3ec9ed4 | MIT (Microsoft, 2025) | the image: `/usr/share/games/zork` |
 | [dialog](https://invisible-island.net/dialog/) | 1.3-20260721, with dialog-patches/ | LGPL-2.1 | the image: `menu`'s boxes |
 | [Bywater BASIC](https://sourceforge.net/projects/bwbasic/) | 3.40 | GPL-2.0 | the image: `bwbasic`, `basic` |
-| [CMatrix](https://github.com/abishekvashok/cmatrix) | 2.0 (5c082c6) | GPL-3.0-or-later | the image: `cmatrix` |
+| [CMatrix](https://github.com/abishekvashok/cmatrix) | 2.0 (5c082c6), with cmatrix-patches/ | GPL-3.0-or-later | the image: `cmatrix` |
 | [Meson](https://mesonbuild.com) | 1.12.1 | Apache-2.0 | build only (GLib's build) |
 | Mozilla's CA certificates, as [curl](https://curl.se/docs/caextract.html) publishes them | 2026-10-20 | MPL-2.0 | the image: `/etc/ssl/certs` |

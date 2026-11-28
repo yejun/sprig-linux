@@ -35,7 +35,7 @@ fetch https://matt.ucc.asn.au/dropbear/releases/dropbear-$DROPBEAR.tar.bz2 dropb
 fetch https://www.nico.schottelius.org/software/gpm/archives/gpm-$GPM.tar.bz2 gpm-$GPM \
   f011b7dc7afb824e0a017b89b7300514e772853ece7fc4ee640310889411a48d
 fetch https://ftp.gnu.org/gnu/ncurses/ncurses-$NCURSES.tar.gz ncurses-$NCURSES \
-  355b4cbbed880b0381a04c46617b7656e362585d52e9cf84a67e2009b749ff11
+  355b4cbbed880b0381a04c46617b7656e362585d52e9cf84a67e2009b749ff11 "$HERE"/ncurses-patches/*.patch
 fetch https://ftp.gnu.org/gnu/nano/nano-$NANO.tar.xz nano-$NANO \
   a9affc52c9596ee0682bcdd4ceb3c0b235eb221d83d733dfd9b0dff45897cb0d
 fetch https://github.com/htop-dev/htop/releases/download/$HTOP/htop-$HTOP.tar.xz htop-$HTOP \
@@ -74,7 +74,7 @@ fetch "https://invisible-island.net/archives/dialog/dialog-$DIALOG.tgz|https://i
 fetch https://ifarchive.org/if-archive/infocom/interpreters/frotz/frotz-$FROTZ.tar.gz frotz-$FROTZ \
   e3d6912ff94bca724759fe59aa222c1ee23aa4d35ffa15a0b40f72f97887d871 "$HERE"/frotz-patches/*.patch
 fetch https://github.com/abishekvashok/cmatrix/archive/$CMATRIX.tar.gz cmatrix-$CMATRIX \
-  722fb8e8d4879adf3185f720d5a927134e64c9c7346f603910d235385359f8c3
+  722fb8e8d4879adf3185f720d5a927134e64c9c7346f603910d235385359f8c3 "$HERE"/cmatrix-patches/*.patch
 # Bywater BASIC: a zip (unpacked here, as fetch unpacks tar archives)
 fetch_file "https://downloads.sourceforge.net/project/bwbasic/bwbasic/version%20$BWBASIC/bwbasic-$BWBASIC.zip" \
   b5689422a09d05aae1143497d22579e55c4e121ee2b806e738b483b8c000a20f
@@ -152,6 +152,10 @@ rm -rf "$EX/lib" "$EX/usr/lib/libc.so"
    --disable-stripping --with-gpm --without-dlsym CPPFLAGS="-I$SYS/usr/include" LDFLAGS="-L$SYS/usr/lib" \
    >/dev/null && make -s -j"$(nproc)" libs >/dev/null 2>&1 &&
  make -s install.libs install.includes DESTDIR="$SYS" >/dev/null 2>&1)
+# bcmp a word at a time in the library (tools/bcmp.c): ncurses compares its screens with it, and the compiler's
+# runtime has it a byte at a time (28% of cmatrix's instructions)
+"$Z" -O2 -fno-builtin-bcmp -fno-builtin-memcmp -c -o "$SYS/bcmp.o" "$HERE/tools/bcmp.c" &&
+  zig ar r "$SYS/usr/lib/libncursesw.a" "$SYS/bcmp.o"
 mkdir -p "$EX/usr/share/terminfo"
 tic -x -o "$EX/usr/share/terminfo" -e linux,vt100,vt102,vt220,xterm,xterm-256color,xterm-color,screen,screen-256color,tmux,tmux-256color,ansi,dumb \
   ncurses-$NCURSES/misc/terminfo.src

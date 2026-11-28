@@ -1,0 +1,92 @@
+cmatrix's frames with less output and less work:
+- the blank cells (the odd columns, never drawn) get the rain's colour pair with bkgd, not the default attributes:
+  ncurses went back to the default (sgr0, op) for each of them it rewrote and to the pair again, two or three escape
+  sequences a character (on the Linux console about half of each frame's bytes);
+- a cell that shows the same as at the last frame isn't drawn again (ncurses keeps it): a frame costs the cells that
+  changed, not every cell of every other column (all drawn again after a key or a resize; rainbow mode always);
+- a one-byte character goes in with addch, not as a wide-character string.
+
+--- a/cmatrix.c
++++ b/cmatrix.c
+@@ -25,6 +25,7 @@
+ 
+ #include <errno.h>
+ #include <stdio.h>
++#include <limits.h>
+ #include <stdlib.h>
+ #include <stdarg.h>
+ #include <string.h>
+@@ -86,6 +87,15 @@
+ int xwindow = 0;
+ int lock = 0;
+ cmatrix **matrix = (cmatrix **) NULL;
++/* What each cell last showed: a cell that shows the same is not drawn again (ncurses keeps it), so a frame costs
++ * the cells that changed, not every cell of every other column. INT_MIN: draw it (after a resize or a key). */
++cmatrix *shown = (cmatrix *) NULL;
++void shown_reset(void) {
++    int k;
++    for (k = 0; shown && k < (LINES + 1) * COLS; k++) {
++        shown[k].val = INT_MIN;
++    }
++}
+ int *length = NULL;  /* Length of cols in each line */
+ int *spaces = NULL;  /* Spaces left to fill */
+ int *updates = NULL; /* What does this do again? */
+@@ -197,6 +207,9 @@
+         free(matrix[0]);
+         free(matrix);
+     }
++    free(shown);
++    shown = nmalloc(sizeof(cmatrix) * (LINES + 1) * COLS);
++    shown_reset();
+ 
+     matrix = nmalloc(sizeof(cmatrix *) * (LINES + 1));
+     matrix[0] = nmalloc(sizeof(cmatrix) * (LINES + 1) * COLS);
+@@ -521,6 +534,12 @@
+         }
+     }
+ 
++    /* The blank cells (the odd columns are never drawn) in the rain's colour pair: else ncurses goes back to the
++     * default attributes for each of them it rewrites (sgr0, op) and to the pair again, ~2 escapes a character */
++    if (has_colors()) {
++        bkgd(COLOR_PAIR(mcolor));   /* (not bkgdset first: bkgd changes only the cells with the old background) */
++    }
++
+     /* Set up values for random number generation */
+     if (classic) {
+         /* Half-width kana characters. In the movie they are y-axis flipped, and
+@@ -565,6 +584,7 @@
+         }
+ 
+         if ((keypress = wgetch(stdscr)) != ERR) {
++            shown_reset();   /* (a key may change the colours or the mode: all drawn again) */
+             if (screensaver == 1) {
+ #ifdef USE_TIOCSTI
+                 char *str = malloc(0);
+@@ -763,6 +783,11 @@
+                 z = LINES - 1;
+             }
+             for (i = y; i <= z; i++) {
++                cmatrix *was = &shown[i * COLS + j];
++                if (!rainbow && was->val == matrix[i][j].val && was->is_head == matrix[i][j].is_head) {
++                    continue;
++                }
++                *was = matrix[i][j];
+                 move(i - y, j);
+ 
+                 if (matrix[i][j].val == 0 || (matrix[i][j].is_head && !rainbow)) {
+@@ -844,10 +869,14 @@
+                              * So, construct a c-style string with the character
+                              * and print that.
+                              */
++                            if (matrix[i][j].val < 128) {
++                                addch(matrix[i][j].val);   /* (one byte: the wide-character call not needed) */
++                            } else {
+                             wchar_t char_array[2];
+                             char_array[0] = matrix[i][j].val;
+                             char_array[1] = 0;
+                             addwstr(char_array);
++                            }
+                         }
+                         if (bold == 2 ||
+                             (bold == 1 && matrix[i][j].val % 2 == 0)) {

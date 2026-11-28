@@ -1,0 +1,18 @@
+ncurses 6.6 marks a screen running (ewRunning) only when doupdate comes back from endwin (ewSuspend): after initscr
+it stays ewInitial, and _nc_mvcur flushes the output after each cursor movement for a screen in that state (meant
+for low-level terminfo programs that never refresh). So every curses program wrote its screen updates a few bytes
+at a time: cmatrix ~110 write() calls a frame, each through the whole tty and console path. Here the first refresh
+marks the screen running.
+
+--- a/ncurses/tty/tty_update.c
++++ b/ncurses/tty/tty_update.c
+@@ -828,6 +828,9 @@
+ 	SP_PARM->_mouse_resume(SP_PARM);
+ 
+ 	SP_PARM->_endwin = ewRunning;
++    } else if (SP_PARM->_endwin == ewInitial) {
++	/* the first refresh: the screen is running (else each cursor move flushes the output: _nc_mvcur) */
++	SP_PARM->_endwin = ewRunning;
+     }
+ #if USE_TRACE_TIMES
+     /* zero the metering machinery */
