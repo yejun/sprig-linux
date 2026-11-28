@@ -4,6 +4,9 @@ Cursor movements planned without making the candidates' strings:
   relative_move formatted every parameterized capability with tparm and built every repeated string all the same.
   The costs compared are the capabilities' own, computed at the start: while counting, nothing is formatted or
   built (CatParm; the scratch string a null one); direct addressing is formatted only when it is the one chosen.
+- the move chosen so is then made for real; if it can't be made as costed (a capability's expansion that doesn't
+  fit the 512-byte buffer, which costing without the strings can't see), the move is planned again as before,
+  every candidate's string made and measured (mvcur_exact): never a move reported done but not written.
 - repeated_append takes the string's length once and copies it, not a strlen and a strcpy for each repetition.
 - (BSD_TPUTS: "nothing in str yet" tested by the scratch string's size, the same in both cases.)
 The same choices: cmatrix with a fixed seed writes byte-identical output in six modes. Its frame in user space
@@ -42,7 +45,7 @@ The same choices: cmatrix with a fixed seed writes byte-identical output in six 
  	}
      } else {
  	total = NC_INFINITY;
-@@ -562,6 +569,14 @@
+@@ -562,6 +569,17 @@
   */
  #define LASTTAB(fr)	((fr > 0) ? ((fr - 1) / init_tabs) * init_tabs : -1)
  
@@ -52,20 +55,23 @@ The same choices: cmatrix with a fixed seed writes byte-identical output in six 
 + * formatted. tparm for each capability of each candidate was most of a cursor movement's time.
 + */
 +#define CatParm(dst, cap, n) \
-+	(((dst)->s_head == NULL) ? TRUE : _nc_safe_strcat(dst, TIPARM_1(cap, n)))
++	(((dst)->s_head == NULL && !mvcur_exact) ? TRUE : _nc_safe_strcat(dst, TIPARM_1(cap, n)))
++/* (TRUE: the candidates costed as before, every string made and measured: onscreen_mvcur plans again so when the
++ * move chosen without them can't be written, a capability's expansion not fitting the buffer) */
++static bool mvcur_exact = FALSE;
 +
  static int
  relative_move(NCURSES_SP_DCLx
  	      string_desc * target,
-@@ -574,6 +589,7 @@
+@@ -574,6 +592,7 @@
  {
      string_desc save;
      int n, vcost = 0, hcost = 0;
-+    const bool counting = (target->s_head == NULL);   /* (a candidate's costing: no strings made) */
++    const bool counting = (target->s_head == NULL) && !mvcur_exact;   /* (a candidate's costing: no strings made) */
  
      (void) _nc_str_copy(&save, target);
  
-@@ -581,7 +597,7 @@
+@@ -581,7 +600,7 @@
  	vcost = NC_INFINITY;
  
  	if (row_address != NULL
@@ -74,7 +80,7 @@ The same choices: cmatrix with a fixed seed writes byte-identical output in six 
  	    vcost = SP_PARM->_vpa_cost;
  	}
  
-@@ -590,8 +606,7 @@
+@@ -590,8 +609,7 @@
  
  	    if (parm_down_cursor
  		&& SP_PARM->_cud_cost < vcost
@@ -84,7 +90,7 @@ The same choices: cmatrix with a fixed seed writes byte-identical output in six 
  		vcost = SP_PARM->_cud_cost;
  	    }
  
-@@ -606,8 +621,7 @@
+@@ -606,8 +624,7 @@
  
  	    if (parm_up_cursor
  		&& SP_PARM->_cuu_cost < vcost
@@ -94,7 +100,7 @@ The same choices: cmatrix with a fixed seed writes byte-identical output in six 
  		vcost = SP_PARM->_cuu_cost;
  	    }
  
-@@ -630,8 +644,7 @@
+@@ -630,8 +647,7 @@
  	hcost = NC_INFINITY;
  
  	if (column_address
@@ -104,7 +110,7 @@ The same choices: cmatrix with a fixed seed writes byte-identical output in six 
  	    hcost = SP_PARM->_hpa_cost;
  	}
  
-@@ -640,15 +653,17 @@
+@@ -640,15 +656,17 @@
  
  	    if (parm_right_cursor
  		&& SP_PARM->_cuf_cost < hcost
@@ -125,7 +131,7 @@ The same choices: cmatrix with a fixed seed writes byte-identical output in six 
  
  #if USE_HARD_TABS
  		/* use hard tabs, if we have them, to do as much as possible */
-@@ -680,7 +695,7 @@
+@@ -680,7 +698,7 @@
  		    && n > 0
  		    && n < (int) check.s_size
  		    && vcost == 0
@@ -134,7 +140,7 @@ The same choices: cmatrix with a fixed seed writes byte-identical output in six 
  		    int wanted = CharOf(WANT_CHAR(SP_PARM, to_y, from_x));
  		    if (is8bits(wanted) && isdigit(wanted))
  			ovw = FALSE;
-@@ -712,10 +727,12 @@
+@@ -712,10 +730,12 @@
  		if (ovw && to_y >= 0) {
  		    int i;
  
@@ -151,7 +157,7 @@ The same choices: cmatrix with a fixed seed writes byte-identical output in six 
  		    check.s_size -= (size_t) n;
  		    lhcost += n * SP_PARM->_char_padding;
  		} else {
-@@ -724,7 +741,7 @@
+@@ -724,7 +744,7 @@
  		}
  
  		if (lhcost < hcost
@@ -160,7 +166,7 @@ The same choices: cmatrix with a fixed seed writes byte-identical output in six 
  		    hcost = lhcost;
  		}
  	    }
-@@ -733,15 +750,17 @@
+@@ -733,15 +753,17 @@
  
  	    if (parm_left_cursor
  		&& SP_PARM->_cub_cost < hcost
@@ -181,7 +187,7 @@ The same choices: cmatrix with a fixed seed writes byte-identical output in six 
  
  #if USE_HARD_TABS
  		if (init_tabs > 0 && back_tab) {
-@@ -764,7 +783,7 @@
+@@ -764,7 +786,7 @@
  					 n, cursor_left);
  
  		if (lhcost < hcost
@@ -190,19 +196,138 @@ The same choices: cmatrix with a fixed seed writes byte-identical output in six 
  		    hcost = lhcost;
  		}
  	    }
-@@ -810,9 +829,8 @@
+@@ -798,8 +820,9 @@
+ {
+     string_desc result;
+     char buffer[OPT_SIZE];
+-    int tactic = 0, newcost, usecost = NC_INFINITY;
++    int tactic, newcost, usecost;
+     int t5_cr_cost;
++    int built = 0, planned = 0;   /* (the chosen local move's cost as costed and as made) */
+ 
+ #if defined(MAIN) || defined(NCURSES_TEST)
+     struct timeval before, after;
+@@ -810,9 +833,12 @@
  #define NullResult _nc_str_null(&result, sizeof(buffer))
  #define InitResult _nc_str_init(&result, buffer, sizeof(buffer))
  
 -    /* tactic #0: use direct cursor addressing */
 -    if (_nc_safe_strcpy(InitResult, TIPARM_2(SP_PARM->_address_cursor,
 -					     ynew, xnew))) {
++  replan:
++    tactic = 0;
++    usecost = NC_INFINITY;
++
 +    /* tactic #0: use direct cursor addressing (its string made below, if it is the one chosen) */
 +    if (SP_PARM->_address_cursor != NULL && SP_PARM->_cup_cost < NC_INFINITY) {
  	tactic = 0;
  	usecost = SP_PARM->_cup_cost;
  
-@@ -946,6 +964,10 @@
+@@ -849,6 +875,7 @@
+ 				     ynew, xnew, ovw)) != NC_INFINITY)
+ 	&& newcost < usecost) {
+ 	tactic = 1;
++	planned = newcost;
+ 	usecost = newcost;
+     }
+ 
+@@ -860,6 +887,7 @@
+ 				     ynew, xnew, ovw)) != NC_INFINITY)
+ 	&& SP_PARM->_cr_cost + newcost < usecost) {
+ 	tactic = 2;
++	planned = newcost;
+ 	usecost = SP_PARM->_cr_cost + newcost;
+     }
+ 
+@@ -871,6 +899,7 @@
+ 				     ynew, xnew, ovw)) != NC_INFINITY)
+ 	&& SP_PARM->_home_cost + newcost < usecost) {
+ 	tactic = 3;
++	planned = newcost;
+ 	usecost = SP_PARM->_home_cost + newcost;
+     }
+ 
+@@ -882,6 +911,7 @@
+ 				     ynew, xnew, ovw)) != NC_INFINITY)
+ 	&& SP_PARM->_ll_cost + newcost < usecost) {
+ 	tactic = 4;
++	planned = newcost;
+ 	usecost = SP_PARM->_ll_cost + newcost;
+     }
+ 
+@@ -898,6 +928,7 @@
+ 				     ynew, xnew, ovw)) != NC_INFINITY)
+ 	&& t5_cr_cost + SP_PARM->_cub1_cost + newcost < usecost) {
+ 	tactic = 5;
++	planned = newcost;
+ 	usecost = t5_cr_cost + SP_PARM->_cub1_cost + newcost;
+     }
+ 
+@@ -908,44 +939,55 @@
+ 	InitResult;
+     switch (tactic) {
+     case 1:
+-	(void) relative_move(NCURSES_SP_ARGx
+-			     &result,
+-			     yold, xold,
+-			     ynew, xnew, ovw);
++	built = relative_move(NCURSES_SP_ARGx
++			      &result,
++			      yold, xold,
++			      ynew, xnew, ovw);
+ 	break;
+     case 2:
+ 	(void) _nc_safe_strcpy(&result, carriage_return);
+-	(void) relative_move(NCURSES_SP_ARGx
+-			     &result,
+-			     yold, 0,
+-			     ynew, xnew, ovw);
++	built = relative_move(NCURSES_SP_ARGx
++			      &result,
++			      yold, 0,
++			      ynew, xnew, ovw);
+ 	break;
+     case 3:
+ 	(void) _nc_safe_strcpy(&result, cursor_home);
+-	(void) relative_move(NCURSES_SP_ARGx
+-			     &result, 0, 0,
+-			     ynew, xnew, ovw);
++	built = relative_move(NCURSES_SP_ARGx
++			      &result, 0, 0,
++			      ynew, xnew, ovw);
+ 	break;
+     case 4:
+ 	(void) _nc_safe_strcpy(&result, cursor_to_ll);
+-	(void) relative_move(NCURSES_SP_ARGx
+-			     &result,
+-			     screen_lines(SP_PARM) - 1, 0,
+-			     ynew, xnew, ovw);
++	built = relative_move(NCURSES_SP_ARGx
++			      &result,
++			      screen_lines(SP_PARM) - 1, 0,
++			      ynew, xnew, ovw);
+ 	break;
+     case 5:
+ 	if (xold > 0)
+ 	    (void) _nc_safe_strcat(&result, carriage_return);
+ 	(void) _nc_safe_strcat(&result, cursor_left);
+-	(void) relative_move(NCURSES_SP_ARGx
+-			     &result,
+-			     yold - 1, screen_columns(SP_PARM) - 1,
+-			     ynew, xnew, ovw);
++	built = relative_move(NCURSES_SP_ARGx
++			      &result,
++			      yold - 1, screen_columns(SP_PARM) - 1,
++			      ynew, xnew, ovw);
+ 	break;
+     }
++    if (tactic != 0 && built != planned && !mvcur_exact) {
++	/* (chosen on costs alone, it can't be written as costed, a capability's expansion not fitting: planned
++	 * again as before, every candidate's string made) */
++	mvcur_exact = TRUE;
++	built = planned = 0;
++	goto replan;
++    }
  #endif /* !NO_OPTIMIZE */
  
    nonlocal:
@@ -213,3 +338,11 @@ The same choices: cmatrix with a fixed seed writes byte-identical output in six 
  #if defined(MAIN) || defined(NCURSES_TEST)
      gettimeofday(&after, NULL);
      diff = (float) (after.tv_usec - before.tv_usec
+@@ -956,6 +998,7 @@
+ 		       (int) diff, diff / 288);
+ #endif /* MAIN */
+ 
++    mvcur_exact = FALSE;
+     if (usecost != NC_INFINITY) {
+ 	TR(TRACE_MOVE, ("mvcur tactic %d", tactic));
+ 	TPUTS_TRACE("mvcur");

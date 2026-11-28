@@ -2,7 +2,8 @@ Screen updates with fewer calls in the wide-character library:
 - CharEq compared a cell's characters with memcmp: a call for every cell doupdate compares (the whole screen each
   refresh; with the compiler runtime's bcmp, a third of cmatrix's instructions). Compared in place now.
 - tparm found a format in its tree by string comparisons on every call: the last ones, by their address (a
-  terminal description's strings stay put), are found first; emptied with the tree.
+  terminal description's strings stay put) and then their text (a caller's buffer may hold another format: one
+  strcmp, not the tree's several), are found first; emptied with the tree.
 - a plain %d (cursor addresses, colours) formatted without snprintf and strlen.
 cmatrix's frame in user space (qemu-i386, one instruction a block): ~2.8 M instructions -> ~1.5 M.
 
@@ -78,7 +79,7 @@ cmatrix's frame in user space (qemu-i386, one instruction a block): ~2.8 M instr
  }
  
  #if NCURSES_EXPANDED
-@@ -615,10 +636,15 @@
+@@ -615,10 +636,19 @@
  	TPARM_DATA *fs;
  	void *ft;
  
@@ -86,11 +87,15 @@ cmatrix's frame in user space (qemu-i386, one instruction a block): ~2.8 M instr
 +
  	result->format = string;
 -	if ((ft = tfind(result, &MyCache, cmp_format)) != NULL) {
-+	if (recent[slot].s == string
++	/* (by address, then its text: a caller's buffer may hold another format now) */
++	fs = (recent[slot].s == string && strcmp(recent[slot].fs->format, string) == 0)
++	    ? recent[slot].fs : NULL;
++	if (fs != NULL
 +	    || (ft = tfind(result, &MyCache, cmp_format)) != NULL) {
  	    size_t len2;
 -	    fs = *(TPARM_DATA **) ft;
-+	    fs = recent[slot].s == string ? recent[slot].fs : *(TPARM_DATA **) ft;
++	    if (fs == NULL)
++		fs = *(TPARM_DATA **) ft;
 +	    recent[slot].s = string;
 +	    recent[slot].fs = fs;
  	    *result = *fs;
