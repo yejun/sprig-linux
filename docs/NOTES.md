@@ -19,7 +19,13 @@ instructions, memory, or both.
   (RDTSC is a slow instruction for the emulator).
 - **No old-style ptys** (`LEGACY_PTYS`): 512 devices made at boot took 10 s.
 - **Compiled for speed** (`-O2`), not size: most of a program's start is kernel code. 60 starts of `/bin/true` took
-  6.0 s instead of 8.1 s; the price is memory (the kernel's code 5.0 MB instead of 3.6).
+  6.0 s instead of 8.1 s; the price is memory (the kernel's code 5.0 MB instead of 3.6). Measured again in v1.8.0:
+  compiled for size the kernel takes 1.4 MB less memory and boots as fast, but 100 starts of `/bin/true` took
+  10-16 s instead of ~4.8 s.
+- **tinyconfig's leftovers off**: defaults tiny386 can't use (USB HID, wireless, touchpad protocols, EFI partitions,
+  initrd and its decompressors, extra disk schedulers, some debugging interfaces; the list in `tiny386.config`). The
+  graphics kernel takes 600 KB less memory (11.5 -> 11.8 MB free on the Tab5), its file 340 KB less; boots and
+  program starts as fast. Still on because other options need them: perf events (x86), `DEBUG_KERNEL` (`EXPERT`).
 - **ext4 with a journal**, for ext2 too: the emulated PC is often reset or switched off while it runs, and ext2
   without fsck got corrupted.
 - The kernel command line has `pata_legacy.probe_mask=1`: looking for disks at the other five legacy ports took 3 s.
