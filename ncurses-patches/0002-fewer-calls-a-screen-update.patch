@@ -1,0 +1,98 @@
+Screen updates with fewer calls in the wide-character library:
+- CharEq compared a cell's characters with memcmp: a call for every cell doupdate compares (the whole screen each
+  refresh; with the compiler runtime's bcmp, a third of cmatrix's instructions). Compared in place now.
+- tparm found a format in its tree by string comparisons on every call: the last ones, by their address (a
+  terminal description's strings stay put), are found first; emptied with the tree.
+- a plain %d (cursor addresses, colours) formatted without snprintf and strlen.
+cmatrix's frame in user space (qemu-i386, one instruction a block): ~2.8 M instructions -> ~1.5 M.
+
+--- a/ncurses/curses.priv.h
++++ b/ncurses/curses.priv.h
+@@ -1472,10 +1472,18 @@
+ #define NewChar(ch)	NewChar2(ChCharOf(ch), ChAttrOf(ch))
+ 
+ #if CCHARW_MAX > 1
++/* (the characters compared in place, not by a call of memcmp for each cell: doupdate compares every cell of the
++ * screen with it) */
++static NCURSES_INLINE int _nc_chars_eq(const wchar_t *a, const wchar_t *b)
++{
++    int n;
++    for (n = 0; n < CCHARW_MAX; ++n)
++	if (a[n] != b[n])
++	    return 0;
++    return 1;
++}
+ #define CharEq(a,b)	(((a).attr == (b).attr) \
+-			 && !memcmp((a).chars, \
+-				    (b).chars, \
+-				    CCHARW_MAX * sizeof((b).chars[0])) \
++			 && _nc_chars_eq((a).chars, (b).chars) \
+ 			if_EXT_COLORS(&& (a).ext_color == (b).ext_color))
+ #else
+ #define CharEq(a,b)	(!memcmp(&(a), &(b), sizeof(a)))
+--- a/ncurses/tinfo/lib_tparm.c
++++ b/ncurses/tinfo/lib_tparm.c
+@@ -149,6 +149,15 @@
+ static char dummy[] = "";	/* avoid const-cast */
+ 
+ #if HAVE_TSEARCH
++/* the last formats seen, by their address (a terminal description's strings stay where they are): found without
++ * the tree's string comparisons; emptied with the tree (_nc_free_tparm) */
++static struct {
++    const char *s;
++    TPARM_DATA *fs;
++} recent[16];
++#endif
++
++#if HAVE_TSEARCH
+ static int
+ cmp_format(const void *p, const void *q)
+ {
+@@ -175,6 +184,7 @@
+ {
+     TPARM_STATE *tps = get_tparm_state(termp);
+ #if HAVE_TSEARCH
++    memset(recent, 0, sizeof(recent));
+     if (MyCount != 0) {
+ 	delete_tparm = typeCalloc(TPARM_DATA *, MyCount);
+ 	if (delete_tparm != NULL) {
+@@ -254,10 +264,21 @@
+ { \
+     size_t s_len = (size_t) len + 30 + strlen(fmt); \
+     get_space(tps, s_len + 1); \
++    if (fmt[0] == '%' && fmt[1] == 'd' && fmt[2] == '\0') { \
++	/* (plain %d, what cursor addresses and colours use: no snprintf) */ \
++	char _digits[12]; \
++	int _n = 0; \
++	unsigned _v = (number) < 0 ? 0u - (unsigned) (number) : (unsigned) (number); \
++	do { _digits[_n++] = (char) ('0' + _v % 10); _v /= 10; } while (_v); \
++	if ((number) < 0) TPS(out_buff)[TPS(out_used)++] = '-'; \
++	while (_n) TPS(out_buff)[TPS(out_used)++] = _digits[--_n]; \
++	TPS(out_buff)[TPS(out_used)] = '\0'; \
++    } else { \
+     _nc_SPRINTF(TPS(out_buff) + TPS(out_used), \
+ 		_nc_SLIMIT(TPS(out_size) - TPS(out_used)) \
+ 		fmt, number); \
+     TPS(out_used) += strlen(TPS(out_buff) + TPS(out_used)); \
++    } \
+ }
+ 
+ #if NCURSES_EXPANDED
+@@ -615,10 +636,15 @@
+ 	TPARM_DATA *fs;
+ 	void *ft;
+ 
++	const unsigned slot = (unsigned) (((size_t) string >> 2) & 15);
++
+ 	result->format = string;
+-	if ((ft = tfind(result, &MyCache, cmp_format)) != NULL) {
++	if (recent[slot].s == string
++	    || (ft = tfind(result, &MyCache, cmp_format)) != NULL) {
+ 	    size_t len2;
+-	    fs = *(TPARM_DATA **) ft;
++	    fs = recent[slot].s == string ? recent[slot].fs : *(TPARM_DATA **) ft;
++	    recent[slot].s = string;
++	    recent[slot].fs = fs;
+ 	    *result = *fs;
+ 	    if ((len2 = strlen(string)) + 2 > TPS(fmt_size)) {
+ 		TPS(fmt_size) += len2 + 2;
