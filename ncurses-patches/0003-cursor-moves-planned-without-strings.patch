@@ -1,0 +1,215 @@
+Cursor movements planned without making the candidates' strings:
+- onscreen_mvcur costs up to six ways to move (direct addressing, local moves from here, after a carriage return,
+  from home, from the bottom line, around the left margin) with relative_move on a counting (null) target, but
+  relative_move formatted every parameterized capability with tparm and built every repeated string all the same.
+  The costs compared are the capabilities' own, computed at the start: while counting, nothing is formatted or
+  built (CatParm; the scratch string a null one); direct addressing is formatted only when it is the one chosen.
+- repeated_append takes the string's length once and copies it, not a strlen and a strcpy for each repetition.
+- (BSD_TPUTS: "nothing in str yet" tested by the scratch string's size, the same in both cases.)
+The same choices: cmatrix with a fixed seed writes byte-identical output in six modes. Its frame in user space
+(qemu-i386): ~1.5 M instructions -> ~1.1 M.
+
+--- a/ncurses/tty/lib_mvcur.c
++++ b/ncurses/tty/lib_mvcur.c
+@@ -536,16 +536,23 @@
+ static NCURSES_INLINE int
+ repeated_append(string_desc * target, int total, int num, int repeat, const char *src)
+ {
+-    size_t need = (size_t) repeat * strlen(src);
++    size_t len = strlen(src);
++    size_t need = (size_t) repeat * len;
+ 
+     if (need < target->s_size) {
+-	while (repeat-- > 0) {
+-	    if (_nc_safe_strcat(target, src)) {
+-		total += num;
+-	    } else {
+-		total = NC_INFINITY;
+-		break;
++	/* (the string's length once, not a strlen and a strcpy for each repetition; nothing copied when the
++	 * target only counts) */
++	if (repeat > 0) {
++	    if (target->s_tail != NULL) {
++		int r;
++		for (r = 0; r < repeat; ++r) {
++		    memcpy(target->s_tail, src, len);
++		    target->s_tail += len;
++		}
++		*target->s_tail = '\0';
+ 	    }
++	    target->s_size -= need;
++	    total += num * repeat;
+ 	}
+     } else {
+ 	total = NC_INFINITY;
+@@ -562,6 +569,14 @@
+  */
+ #define LASTTAB(fr)	((fr > 0) ? ((fr - 1) / init_tabs) * init_tabs : -1)
+ 
++/*
++ * A parameterized capability appended to target, or, when target only counts (a null string: the candidates'
++ * costing), taken as it is: the cost compared is the capability's, computed at the start, so the string is not
++ * formatted. tparm for each capability of each candidate was most of a cursor movement's time.
++ */
++#define CatParm(dst, cap, n) \
++	(((dst)->s_head == NULL) ? TRUE : _nc_safe_strcat(dst, TIPARM_1(cap, n)))
++
+ static int
+ relative_move(NCURSES_SP_DCLx
+ 	      string_desc * target,
+@@ -574,6 +589,7 @@
+ {
+     string_desc save;
+     int n, vcost = 0, hcost = 0;
++    const bool counting = (target->s_head == NULL);   /* (a candidate's costing: no strings made) */
+ 
+     (void) _nc_str_copy(&save, target);
+ 
+@@ -581,7 +597,7 @@
+ 	vcost = NC_INFINITY;
+ 
+ 	if (row_address != NULL
+-	    && _nc_safe_strcat(target, TIPARM_1(row_address, to_y))) {
++	    && CatParm(target, row_address, to_y)) {
+ 	    vcost = SP_PARM->_vpa_cost;
+ 	}
+ 
+@@ -590,8 +606,7 @@
+ 
+ 	    if (parm_down_cursor
+ 		&& SP_PARM->_cud_cost < vcost
+-		&& _nc_safe_strcat(_nc_str_copy(target, &save),
+-				   TIPARM_1(parm_down_cursor, n))) {
++		&& CatParm(_nc_str_copy(target, &save), parm_down_cursor, n)) {
+ 		vcost = SP_PARM->_cud_cost;
+ 	    }
+ 
+@@ -606,8 +621,7 @@
+ 
+ 	    if (parm_up_cursor
+ 		&& SP_PARM->_cuu_cost < vcost
+-		&& _nc_safe_strcat(_nc_str_copy(target, &save),
+-				   TIPARM_1(parm_up_cursor, n))) {
++		&& CatParm(_nc_str_copy(target, &save), parm_up_cursor, n)) {
+ 		vcost = SP_PARM->_cuu_cost;
+ 	    }
+ 
+@@ -630,8 +644,7 @@
+ 	hcost = NC_INFINITY;
+ 
+ 	if (column_address
+-	    && _nc_safe_strcat(_nc_str_copy(target, &save),
+-			       TIPARM_1(column_address, to_x))) {
++	    && CatParm(_nc_str_copy(target, &save), column_address, to_x)) {
+ 	    hcost = SP_PARM->_hpa_cost;
+ 	}
+ 
+@@ -640,15 +653,17 @@
+ 
+ 	    if (parm_right_cursor
+ 		&& SP_PARM->_cuf_cost < hcost
+-		&& _nc_safe_strcat(_nc_str_copy(target, &save),
+-				   TIPARM_1(parm_right_cursor, n))) {
++		&& CatParm(_nc_str_copy(target, &save), parm_right_cursor, n)) {
+ 		hcost = SP_PARM->_cuf_cost;
+ 	    }
+ 
+ 	    if (cursor_right) {
+ 		int lhcost = 0;
+ 
+-		(void) _nc_str_init(&check, str, sizeof(str));
++		if (counting)
++		    (void) _nc_str_null(&check, sizeof(str));
++		else
++		    (void) _nc_str_init(&check, str, sizeof(str));
+ 
+ #if USE_HARD_TABS
+ 		/* use hard tabs, if we have them, to do as much as possible */
+@@ -680,7 +695,7 @@
+ 		    && n > 0
+ 		    && n < (int) check.s_size
+ 		    && vcost == 0
+-		    && str[0] == '\0') {
++		    && check.s_size == check.s_init) {	/* (nothing in str yet) */
+ 		    int wanted = CharOf(WANT_CHAR(SP_PARM, to_y, from_x));
+ 		    if (is8bits(wanted) && isdigit(wanted))
+ 			ovw = FALSE;
+@@ -712,10 +727,12 @@
+ 		if (ovw && to_y >= 0) {
+ 		    int i;
+ 
+-		    for (i = 0; i < n; i++)
+-			*check.s_tail++ = (char) CharOf(WANT_CHAR(SP_PARM, to_y,
+-								  from_x + i));
+-		    *check.s_tail = '\0';
++		    if (!counting) {
++			for (i = 0; i < n; i++)
++			    *check.s_tail++ = (char) CharOf(WANT_CHAR(SP_PARM, to_y,
++								      from_x + i));
++			*check.s_tail = '\0';
++		    }
+ 		    check.s_size -= (size_t) n;
+ 		    lhcost += n * SP_PARM->_char_padding;
+ 		} else {
+@@ -724,7 +741,7 @@
+ 		}
+ 
+ 		if (lhcost < hcost
+-		    && _nc_safe_strcat(_nc_str_copy(target, &save), str)) {
++		    && (counting || _nc_safe_strcat(_nc_str_copy(target, &save), str))) {
+ 		    hcost = lhcost;
+ 		}
+ 	    }
+@@ -733,15 +750,17 @@
+ 
+ 	    if (parm_left_cursor
+ 		&& SP_PARM->_cub_cost < hcost
+-		&& _nc_safe_strcat(_nc_str_copy(target, &save),
+-				   TIPARM_1(parm_left_cursor, n))) {
++		&& CatParm(_nc_str_copy(target, &save), parm_left_cursor, n)) {
+ 		hcost = SP_PARM->_cub_cost;
+ 	    }
+ 
+ 	    if (cursor_left) {
+ 		int lhcost = 0;
+ 
+-		(void) _nc_str_init(&check, str, sizeof(str));
++		if (counting)
++		    (void) _nc_str_null(&check, sizeof(str));
++		else
++		    (void) _nc_str_init(&check, str, sizeof(str));
+ 
+ #if USE_HARD_TABS
+ 		if (init_tabs > 0 && back_tab) {
+@@ -764,7 +783,7 @@
+ 					 n, cursor_left);
+ 
+ 		if (lhcost < hcost
+-		    && _nc_safe_strcat(_nc_str_copy(target, &save), str)) {
++		    && (counting || _nc_safe_strcat(_nc_str_copy(target, &save), str))) {
+ 		    hcost = lhcost;
+ 		}
+ 	    }
+@@ -810,9 +829,8 @@
+ #define NullResult _nc_str_null(&result, sizeof(buffer))
+ #define InitResult _nc_str_init(&result, buffer, sizeof(buffer))
+ 
+-    /* tactic #0: use direct cursor addressing */
+-    if (_nc_safe_strcpy(InitResult, TIPARM_2(SP_PARM->_address_cursor,
+-					     ynew, xnew))) {
++    /* tactic #0: use direct cursor addressing (its string made below, if it is the one chosen) */
++    if (SP_PARM->_address_cursor != NULL && SP_PARM->_cup_cost < NC_INFINITY) {
+ 	tactic = 0;
+ 	usecost = SP_PARM->_cup_cost;
+ 
+@@ -946,6 +964,10 @@
+ #endif /* !NO_OPTIMIZE */
+ 
+   nonlocal:
++    if (tactic == 0 && usecost != NC_INFINITY
++	&& !_nc_safe_strcpy(InitResult, TIPARM_2(SP_PARM->_address_cursor,
++						 ynew, xnew)))
++	usecost = NC_INFINITY;
+ #if defined(MAIN) || defined(NCURSES_TEST)
+     gettimeofday(&after, NULL);
+     diff = (float) (after.tv_usec - before.tv_usec
