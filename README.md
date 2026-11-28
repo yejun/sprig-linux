@@ -31,7 +31,7 @@ no longer supports the 486): `gen = 5` in tiny386's settings.
 
 ## Build
 
-On Linux (x86-64), with gcc (with `-m32`), make, flex, bison, bc, libelf, git, curl, fakeroot and e2fsprogs; for the
+On Linux (x86-64), with gcc (with `-m32`), make, flex, bison, bc, libelf, lz4, git, curl, fakeroot and e2fsprogs; for the
 programs also tic (ncurses), autoconf, automake, libtool and python3. BusyBox and the programs are built for i386 +
 musl with [zig](https://ziglang.org)'s `zig cc`; the scripts download it (a pinned version, like every source).
 

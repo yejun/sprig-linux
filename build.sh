@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build Sprig Linux: a kernel (bzImage), tiny386's loader (linuxstart.bin) and an ext4 root file system with BusyBox
 # and the programs from extras.sh if it has run (root.img), in $OUT (default ./out):  ./build.sh   (FB=1: the graphics
-# console too). Needs: gcc (-m32), make, flex, bison, bc, libelf, git, curl, fakeroot, mke2fs (e2fsprogs); zig is
+# console too). Needs: gcc (-m32), make, flex, bison, bc, libelf, lz4, git, curl, fakeroot, mke2fs (e2fsprogs); zig is
 # downloaded. Sources are downloaded into $WORK/dl (default ./work). See README.md.
 # RELEASE=1 (for package.sh): from a clean checkout, every source unpacked anew, after RELEASE=1 ./extras.sh.
 set -euo pipefail
@@ -14,6 +14,7 @@ export KBUILD_BUILD_USER=sprig KBUILD_BUILD_HOST=sprig-linux   # (in the kernel'
 mkdir -p "$WORK"
 cd "$WORK"
 command -v bc >/dev/null || { echo "bc is missing (the kernel build needs it)" >&2; exit 1; }
+command -v lz4 >/dev/null || { echo "lz4 is missing (the kernel is compressed with it)" >&2; exit 1; }
 . "$HERE/tools/fetch.sh"
 release_check
 if [[ "${RELEASE:-}" == 1 ]]; then   # the programs from extras.sh: built the same way, from this commit
