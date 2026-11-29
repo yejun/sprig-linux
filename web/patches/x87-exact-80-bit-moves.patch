@@ -1,0 +1,156 @@
+80-bit values moved through the x87 keep all their bits. FLD m80 and FLD ST(i) put the exact 80 bits in rawst (as
+FRSTOR and FILD m64 do) instead of converting them to a double, FST/FSTP ST(i) move them, and FSTP m80 stores them
+as they are while no instruction has written the register since. Through a double the value lost its low 11 bits
+of mantissa, and bytes that are not a normal number came out as something else (a small pointer and a length read
+as a denormal came back as zeros). Compilers copy a 12-byte union that has a long double in it with FLD m80 /
+FSTP m80: the fmt library's argument values are such unions, so btop printed nothing right and stopped with
+"string pointer is null" or std::bad_alloc.
+
+--- a/fpu.c
++++ b/fpu.c
+@@ -232,6 +232,43 @@
+ 	fpu->rawtagw &= ~(1 << fpu->top);
+ }
+ 
++/* FLD m80 and FLD ST(i) keep a value's exact 80 bits in rawst too, FST/FSTP ST(i) move them, and FSTP m80 stores
++ * them while no instruction has written the register since: through a double an 80-bit value lost its low 11 bits
++ * of mantissa and values that are not normal numbers came out changed, so 10 or 12 bytes of memory moved with
++ * FLD/FSTP m80 (compilers copy a union with a long double in it this way) were not the same afterwards. */
++static void fpsetraw(FPU *fpu, int i, F80 v)
++{
++	unsigned int idx = (fpu->top + i) & 7;
++	unsigned int mask = 1 << idx;
++	fpu->rawst[idx] = v;
++	fpu->rawtagr &= ~mask;
++	fpu->rawtagw &= ~mask;
++}
++
++static void fppushraw(FPU *fpu, F80 v)
++{
++	fpu->top = (fpu->top - 1) & 7;
++	fpsetraw(fpu, 0, v);
++}
++
++static bool fpgetraw(FPU *fpu, int i, F80 *v)
++{
++	unsigned int idx = (fpu->top + i) & 7;
++	if (fpu->rawtagw & (1 << idx))
++		return false;
++	*v = fpu->rawst[idx];
++	return true;
++}
++
++static void fpstore_reg(FPU *fpu, int i)
++{
++	F80 v;
++	if (fpgetraw(fpu, 0, &v))
++		fpsetraw(fpu, i, v);
++	else
++		fpset(fpu, i, fpget(fpu, 0));
++}
++
+ static bool fpgeti64(FPU *fpu, int64_t *res)
+ {
+ 	if (fpu->rawtagw & (1 << fpu->top))
+@@ -308,19 +345,6 @@
+ 	return true;
+ }
+ 
+-static bool fploadf80(void *cpu, int seg, uword addr, double *res)
+-{
+-	F80 f80;
+-	if(!cpu_load32(cpu, seg, addr, &f80.mant0))
+-		return false;
+-	if(!cpu_load32(cpu, seg, addr + 4, &f80.mant1))
+-		return false;
+-	if(!cpu_load16(cpu, seg, addr + 8, &f80.high))
+-		return false;
+-	*res = fromf80(f80);
+-	return true;
+-}
+-
+ static bool fploadi16(void *cpu, int seg, uword addr, double *res)
+ {
+ 	u16 v;
+@@ -674,16 +698,25 @@
+ 			cpu_setexc(cpu, 6, 0);
+ 			return false;
+ 		case 5: { // FLD float80
+-			if (!fploadf80(cpu, seg, addr, &a)) {
++			F80 f80;
++			if (!cpu_load32(cpu, seg, addr, &f80.mant0) || !cpu_load32(cpu, seg, addr + 4, &f80.mant1) ||
++			    !cpu_load16(cpu, seg, addr + 8, &f80.high))
+ 				return false;
+-			}
+-			fppush(fpu, a);
++			fppushraw(fpu, f80);
+ 			break;
+ 		}
+ 		case 6:
+ 			cpu_setexc(cpu, 6, 0);
+ 			return false;
+ 		case 7: { // FSTP float80
++			F80 f80;
++			if (fpgetraw(fpu, 0, &f80)) {
++				if (!cpu_store32(cpu, seg, addr, f80.mant0) || !cpu_store32(cpu, seg, addr + 4, f80.mant1) ||
++				    !cpu_store16(cpu, seg, addr + 8, f80.high))
++					return false;
++				fppop(fpu);
++				break;
++			}
+ 			a = fpget(fpu, 0);
+ 			if (!fpstoref80(cpu, seg, addr, a)) {
+ 				return false;
+@@ -955,18 +988,23 @@
+ 	case 1: {
+ 		double temp, temp2;
+ 		switch (group) {
+-		case 0: // FLD
++		case 0: { // FLD
++			F80 f80;
++			if (fpgetraw(fpu, i, &f80)) {
++				fppushraw(fpu, f80);
++				break;
++			}
+ 			temp = fpget(fpu, i);
+ 			fppush(fpu, temp);
+ 			break;
++		}
+ 		case 1: // FXCH
+ 			fpxch(fpu, i, 0);
+ 			break;
+ 		case 2: // FNOP
+ 			break;
+ 		case 3: // FSTP
+-			temp = fpget(fpu, 0);
+-			fpset(fpu, i, temp);
++			fpstore_reg(fpu, i);
+ 			fppop(fpu);
+ 			break;
+ 		case 4:
+@@ -1227,12 +1265,10 @@
+ 			fpxch(fpu, i, 0);
+ 			break;
+ 		case 2: // FST
+-			temp = fpget(fpu, 0);
+-			fpset(fpu, i, temp);
++			fpstore_reg(fpu, i);
+ 			break;
+ 		case 3: // FSTP
+-			temp = fpget(fpu, 0);
+-			fpset(fpu, i, temp);
++			fpstore_reg(fpu, i);
+ 			fppop(fpu);
+ 			break;
+ 		case 4: // FUCOM
+@@ -1281,9 +1317,7 @@
+ 		}
+ 		case 2: // FSTP
+ 		case 3: { // FSTP
+-			double temp;
+-			temp = fpget(fpu, 0);
+-			fpset(fpu, i, temp);
++			fpstore_reg(fpu, i);
+ 			fppop(fpu);
+ 			break;
+ 		}
