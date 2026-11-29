@@ -23,11 +23,14 @@ release on tiny386 compiled to WebAssembly (nothing is saved, and there is no ne
 The kernel is booted directly by tiny386's loader (linuxstart), without a BIOS. It needs a Pentium-class CPU (Linux
 no longer supports the 486): `gen = 5` in tiny386's settings.
 
-| guest RAM | free after boot |
-|---|---|
-| 16 MB | 7.2 MB + 16 MB swap |
-| 18 MB (the settings here) | 9.1 MB + 16 MB swap |
-| 20 MB | 11.4 MB + 16 MB swap |
+| guest RAM | available after boot (`free`) | boot on the Tab5 |
+|---|---|---|
+| 14 MB | 4.6 MB + 16 MB swap | 22 s |
+| 16 MB (the settings here) | 6.5 MB + 16 MB swap | 24 s |
+| 18 MB | 8.3 MB + 16 MB swap | 29 s |
+
+On the Tab5 the memory the guest doesn't get goes to tiny386's cache of translated code, and Linux starts and runs
+programs faster with it (measured with v1.8.1): `mem_size` in the machine's settings is the trade.
 
 ## Build
 

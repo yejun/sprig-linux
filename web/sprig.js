@@ -16,7 +16,7 @@ linuxstart = linuxstart.bin
 kernel = bzImage-fb
 cmdline = console=tty0 root=/dev/sda rw ne.io=0x300 ne.irq=9 pata_legacy.probe_mask=1 vga=0x303 video=vesafb:ypan
 hda = root.img
-mem_size = 18M
+mem_size = 16M
 vga_mem_size = 1M
 fill_cmos = 1
 [cpu]

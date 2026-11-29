@@ -17,6 +17,11 @@ instructions, memory, or both.
 - **100 Hz, no ticks when idle**: every timer interrupt is costly to emulate. The clock is the PIT: the kernel can't
   calibrate tiny386's TSC (the host's nanoseconds); making the TSC the clock made starting programs 50% slower
   (RDTSC is a slow instruction for the emulator).
+- **16 MB of RAM** (`mem_size`; 18 MB until v1.8.1): on the Tab5 the emulator's cache of translated code takes what
+  the guest leaves, and a boot runs three times more code than the cache held at 18 MB, so it was emptied and
+  filled 13 times. Boots, medians on the Tab5 with 18 / 17 / 16 / 14 / 12 MB: 29.0 / 27.6 / 24.3 / 21.9 / 21.2 s;
+  100 starts of `/bin/true` took over 6 s in 9 of 20 runs at 18 MB, 2 of 12 at 16 MB. Steady work is the same
+  (gzip of BusyBox 15.7 s at every size). Linux has 6.5 MB available after boot instead of 8.3.
 - **No old-style ptys** (`LEGACY_PTYS`): 512 devices made at boot took 10 s.
 - **Compiled for speed** (`-O2`), not size: most of a program's start is kernel code. 60 starts of `/bin/true` took
   6.0 s instead of 8.1 s; the price is memory (the kernel's code 5.0 MB instead of 3.6). Measured again in v1.8.0:
