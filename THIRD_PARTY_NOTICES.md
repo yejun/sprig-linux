@@ -5,7 +5,8 @@ documentation) are under the MIT licence in [LICENSE](LICENSE). The patches in `
 change the Linux kernel and BusyBox and are offered under those programs' licence, GPL-2.0; those in
 `lynx-patches/` change lynx, under its licence, GPL-2.0; `frotz-patches/` change Frotz, under its licence,
 GPL-2.0-or-later; `dialog-patches/` change dialog, under its licence, LGPL-2.1; `ncurses-patches/` change ncurses,
-under its licence (MIT-style, X11); `cmatrix-patches/` change CMatrix, under its licence, GPL-3.0-or-later.
+under its licence (MIT-style, X11); `cmatrix-patches/` change CMatrix, under its licence, GPL-3.0-or-later;
+`btop-patches/` change btop, under its licence, Apache-2.0.
 
 The web page (`web/`, on GitHub Pages) runs tiny386 compiled to WebAssembly: [tiny386](https://github.com/hchunhui/tiny386)
 0894a68's emulator (with its fast path and pre-decoding, `fast/`) and its `wasm/` port with its small C library,
@@ -51,5 +52,7 @@ upstream archive, with their SHA-256 in `BUILDINFO`); `build.sh` and `extras.sh`
 | [dialog](https://invisible-island.net/dialog/) | 1.3-20260721, with dialog-patches/ | LGPL-2.1 | the image: `menu`'s boxes |
 | [Bywater BASIC](https://sourceforge.net/projects/bwbasic/) | 3.40 | GPL-2.0 | the image: `bwbasic`, `basic` |
 | [CMatrix](https://github.com/abishekvashok/cmatrix) | 2.0 (5c082c6), with cmatrix-patches/ | GPL-3.0-or-later | the image: `cmatrix` |
+| [btop](https://github.com/aristocratos/btop) | 1.4.8, with btop-patches/ | Apache-2.0; in its sources [{fmt}](https://fmt.dev) (MIT) and [widecharwidth](https://github.com/ridiculousfish/widecharwidth) (CC0) | the image: `btop`, `/usr/share/btop` |
+| libc++, libc++abi and libunwind ([LLVM](https://llvm.org)), as bundled with zig | zig 0.17.0 | Apache-2.0 with LLVM exceptions | linked into `btop` |
 | [Meson](https://mesonbuild.com) | 1.12.1 | Apache-2.0 | build only (GLib's build) |
 | Mozilla's CA certificates, as [curl](https://curl.se/docs/caextract.html) publishes them | 2026-10-20 | MPL-2.0 | the image: `/etc/ssl/certs` |

@@ -12,7 +12,7 @@ release on tiny386 compiled to WebAssembly (nothing is saved, and there is no ne
   lynx (a web browser, HTTPS with OpenSSL and checked certificates, compressed pages)
 - Midnight Commander (`mc`, a two-pane file manager, with its editor and viewer), ncdu (disk use), sqlite3, and frotz
   with Zork I, II and III (`zork1`, `zork2`, `zork3`; Infocom's games, open source under the MIT licence since 2025)
-- Bywater BASIC (`basic`), and cmatrix (characters raining down the screen)
+- Bywater BASIC (`basic`), cmatrix (characters raining down the screen), and btop (a resource monitor with graphs)
 - `menu`: the programs in a list (dialog), in colour, with the mouse (tap one on the Tab5) and a description of the
   highlighted one at the bottom; the list comes back when a program ends
 - network over the PC's NE2000 card (DHCP at boot)

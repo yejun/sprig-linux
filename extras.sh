@@ -5,7 +5,7 @@
 # browser, with OpenSSL for HTTPS and Mozilla's CA certificates as curl publishes them, zlib and brotli's decoder for
 # compressed pages), Midnight Commander (a file manager, with GLib, PCRE2 and libffi), ncdu (disk use), sqlite3, frotz
 # (a player for text adventures) with Zork I, II and III (MIT-licensed since 2025), dialog (for menu, the programs'
-# list), Bywater BASIC and cmatrix.
+# list), Bywater BASIC, cmatrix and btop (a resource monitor; C++, with zig's libc++).
 # Needs what build.sh needs, plus tic (ncurses), autoconf, automake, libtool (gpm), python3, perl (OpenSSL), openssl
 # (the certificates' hashes), ninja (GLib, with meson from its pinned archive) and unzip (BASIC) on this computer.
 # Run before build.sh:  ./extras.sh   (RELEASE=1 as for build.sh: a clean checkout, every source unpacked anew)
@@ -15,7 +15,7 @@ WORK=${WORK:-$HERE/work}
 DROPBEAR=2026.94 GPM=1.20.7 NCURSES=6.6 NANO=9.3 HTOP=3.5.3 LUA=5.5.1 MUSL=1.2.6 TCC=e23dabed154a8495f3ac1ff3cc9d04fa1c207893
 MPY=1.29.0 OPENSSL=3.6.5 LYNX=2.9.3 CACERT=2026-10-20 ZLIB=1.3.2 BROTLI=1.2.1
 MESON=1.12.1 PCRE2=10.49 FFI=3.8.0 GLIB=2.88.4 MC=4.8.33 NCDU=1.22 SQLITE=3540100 FROTZ=2.55 DIALOG=1.3-20260721
-BWBASIC=3.40 CMATRIX=5c082c64a1296859a11bee60c8c086655953a416
+BWBASIC=3.40 CMATRIX=5c082c64a1296859a11bee60c8c086655953a416 BTOP=1.4.8
 ZORK1=97b7b3d68c075dd9af7da499c3e9690ada3471fd ZORK2=3da9661098809788a99cef00f00c865c6c204f96
 ZORK3=3ec9ed412b5f3cafe65d83c727d07db1fe4a86a8
 mkdir -p "$WORK/pkgs"
@@ -75,6 +75,8 @@ fetch https://ifarchive.org/if-archive/infocom/interpreters/frotz/frotz-$FROTZ.t
   e3d6912ff94bca724759fe59aa222c1ee23aa4d35ffa15a0b40f72f97887d871 "$HERE"/frotz-patches/*.patch
 fetch https://github.com/abishekvashok/cmatrix/archive/$CMATRIX.tar.gz cmatrix-$CMATRIX \
   722fb8e8d4879adf3185f720d5a927134e64c9c7346f603910d235385359f8c3 "$HERE"/cmatrix-patches/*.patch
+fetch https://github.com/aristocratos/btop/archive/refs/tags/v$BTOP.tar.gz btop-$BTOP \
+  67e07c21b770a6d884c5e50ba1d2cfc90732ea57459367d8732ec7ecbeb3be5f "$HERE"/btop-patches/*.patch
 # Bywater BASIC: a zip (unpacked here, as fetch unpacks tar archives)
 fetch_file "https://downloads.sourceforge.net/project/bwbasic/bwbasic/version%20$BWBASIC/bwbasic-$BWBASIC.zip" \
   b5689422a09d05aae1143497d22579e55c4e121ee2b806e738b483b8c000a20f
@@ -359,6 +361,20 @@ printf '%s\n' '#!/bin/sh' '# Bywater BASIC, with a line on how to use and leave 
  SOURCE_DATE_EPOCH=1702101146 "$Z" -O2 -Wno-date-time -DHAVE_CONFIG_H -DNCURSES_WIDECHAR=1 -I"$SYS/usr/include" \
    -static -o cmatrix cmatrix.c -L"$SYS/usr/lib" -lncursesw -lgpm && install -D -m755 -t "$EX/usr/bin" cmatrix)
 
+# btop (a resource monitor: CPU, memory, disks, network and processes, with graphs), C++23: zig c++ with its libc++,
+# static, without the graphics cards' part; its sources compiled side by side, then linked. config.h is what its
+# Makefile writes (the compiler, for --version). Its themes are for terminals with more colours than the console
+# (over SSH); it starts without a locale named (btop-patches/0001)
+(cd btop-$BTOP && rm -rf bld && mkdir bld &&
+ sed -e 's/@GIT_COMMIT@//' -e 's/@COMPILER@/zig c++/' -e "s/@COMPILER_VERSION@/$ZIG/" -e 's/@CONFIGURE_COMMAND@//' \
+   src/config.h.in > bld/config.h &&
+ for f in src/*.cpp src/linux/btop_collect.cpp; do
+   zig c++ -target x86-linux-musl -mcpu=pentium -std=c++23 -O2 -pthread -w -DNDEBUG -DFMT_HEADER_ONLY \
+     -D_FILE_OFFSET_BITS=64 -DSTATIC_BUILD -Iinclude -Ibld -Isrc -c "$f" -o "bld/$(basename "$f" .cpp).o" &
+ done && wait &&
+ zig c++ -target x86-linux-musl -mcpu=pentium -O2 -static -pthread bld/*.o -o bld/btop &&
+ install -D -m755 -t "$EX/usr/bin" bld/btop && install -D -m644 -t "$EX/usr/share/btop/themes" themes/*.theme)
+
 # dialog (boxes and menus for scripts, with the mouse) for menu (rootfs/usr/bin/menu, its colours rootfs/etc/dialogrc);
 # a tap on a menu's item chooses it (dialog-patches/0001)
 (cd dialog-$DIALOG && ./configure -q "${HOST[@]}" CC="$Z" --prefix=/usr --with-ncursesw --enable-widec --disable-nls \
@@ -390,6 +406,11 @@ install -D -m644 -t "$L/frotz" frotz-$FROTZ/COPYING
 install -D -m644 -t "$L/dialog" dialog-$DIALOG/COPYING
 install -D -m644 -t "$L/bwbasic" bwbasic-$BWBASIC/COPYING
 install -D -m644 -t "$L/cmatrix" cmatrix-$CMATRIX/COPYING
+install -D -m644 -t "$L/btop" btop-$BTOP/LICENSE
+install -D -m644 -T btop-$BTOP/include/fmt/LICENSE.rst "$L/btop/fmt-LICENSE.rst"   # ({fmt}, in btop's sources)
+for l in libcxx libcxxabi libunwind; do   # (zig's C++ library, linked into btop)
+  install -D -m644 -T "$WORK/zig-x86_64-linux-$ZIG/lib/$l/LICENSE.TXT" "$L/zig/$l-LICENSE.TXT"
+done
 mkdir -p "$L/sqlite" && echo "SQLite is in the public domain: https://sqlite.org/copyright.html" > "$L/sqlite/README"
 install -D -m644 "$MPL" "$L/ca-certificates/MPL-2.0.txt"
 printf '%s\n' "/etc/ssl/certs: Mozilla's CA certificates (certdata.txt, MPL-2.0), as curl publishes them:" \

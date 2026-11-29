@@ -9,6 +9,7 @@ LIST='lynx|Web browser|Browse the web as text: pages, links and forms, with HTTP
 mc|Files|Midnight Commander: two panels of files to copy, move, view and edit
 nano|Text editor|A simple text editor, with its commands listed along the bottom
 htop|Processes|The programs running, and how much of the CPU and memory each uses
+btop|Monitor|CPU, memory, disks, network and processes on one screen, with graphs
 ncdu|Disk use|What fills the disk: folders sorted by size, to look into or delete
 basic|BASIC|Bywater BASIC: a classic BASIC with numbered lines, LIST, RUN, SAVE and LOAD
 cmatrix|Matrix rain|Green characters raining down the screen, for the look of it

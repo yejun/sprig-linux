@@ -1,0 +1,19 @@
+btop starts without a UTF-8 locale named in the environment:
+- Sprig Linux sets no LANG or LC_*: its C library (musl) has one encoding, UTF-8, and the Linux console is in UTF-8
+  mode. btop stopped with "No UTF-8 locale detected!" and asked for --force-utf at every start;
+- with no locale named it now takes C.UTF-8 (musl's name for it) and goes on. On the console btop is in its tty
+  mode (16 colours, graphs from the characters the console's font has), as it chooses by itself on /dev/tty*.
+
+--- a/src/btop.cpp
++++ b/src/btop.cpp
+@@ -989,7 +989,9 @@
+ 			}
+ 		}
+ 	#else
+-		if (found.empty() and cli.force_utf) {
++		if (found.empty() and std::setlocale(LC_ALL, "C.UTF-8") != nullptr) {
++			Logger::debug("No UTF-8 locale named: using C.UTF-8");
++		} else if (found.empty() and cli.force_utf) {
+ 			Logger::warning("No UTF-8 locale detected! Forcing start with --force-utf argument.");
+ 		} else if (found.empty()) {
+ 			Global::exit_error_msg = "No UTF-8 locale detected!\nUse --force-utf argument to force start if you're sure your terminal can handle it.";
