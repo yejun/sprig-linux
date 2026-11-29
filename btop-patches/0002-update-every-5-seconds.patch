@@ -1,0 +1,17 @@
+btop's screen is updated every 5 seconds unless the user sets another time:
+- every update redraws all its boxes (about 11 KB of text and colour codes) and reads every process's files; on a
+  slow machine (tiny386 on an ESP32-P4) one update is about half a second of work, so at the usual 2 seconds btop
+  itself took half of the machine it was showing;
+- the time is still the user's to change: + and - in btop, `btop -u <ms>`, or update_ms in ~/.config/btop/btop.conf.
+
+--- a/src/btop_config.cpp
++++ b/src/btop_config.cpp
+@@ -382,7 +382,7 @@
+ 	std::unordered_map<std::string_view, bool> boolsTmp;
+ 
+ 	std::unordered_map<std::string_view, int> ints = {
+-		{"update_ms", 2000},
++		{"update_ms", 5000},
+ 		{"net_download", 100},
+ 		{"net_upload", 100},
+ 		{"proc_tree_auto_collapse", 0},
