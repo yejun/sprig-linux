@@ -1,0 +1,112 @@
+fbcon: let the tiny386 display engine read 8x16 character runs directly
+
+For the indexed Sprig console, pass the cells and current font to the
+emulator in one synchronous command. Retain imageblit for old engines,
+other fonts and clipped runs. vesafb.t386_text=0 disables the fast path.
+
+---
+--- /dev/null
++++ b/drivers/video/fbdev/vesafb-t386.h
+@@ -0,0 +1,8 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef VESAFB_T386_H
++#define VESAFB_T386_H
++
++bool vesafb_t386_text(struct fb_info *info, const struct fb_image *image,
++		      const u16 *cells, const u8 *font);
++
++#endif
+--- a/drivers/video/fbdev/vesafb.c
++++ b/drivers/video/fbdev/vesafb.c
+@@ -24,6 +24,7 @@
+ #include <linux/io.h>
+ 
+ #include <video/vga.h>
++#include "vesafb-t386.h"
+ 
+ #define dac_reg	(0x3c8)
+ #define dac_val	(0x3c9)
+@@ -83,6 +84,7 @@
+ #define T386_ACCEL_FILL		1
+ #define T386_ACCEL_COPY		2
+ #define T386_ACCEL_MONO		3
++#define T386_ACCEL_TEXT		4
+ struct t386_accel_cmd {
+ 	u32 op;
+ 	u32 dst, pitch, width, height, bpp;
+@@ -92,6 +94,8 @@
+ 	u32 result;
+ };
+ static int   t386_accel __read_mostly;
++static bool t386_text __read_mostly = true;
++module_param(t386_text, bool, 0644);
+ /* --------------------------------------------------------------------- */
+ 
+ /* the command run; 0: done (else draw it the usual way) */
+@@ -162,6 +166,36 @@
+ 			return;
+ 	}
+ 	cfb_imageblit(info, image);
++}
++
++/* One colour pair per run. The emulator consumes both arrays before
++ * outl returns. Older engines reject the new operation, so try it once
++ * and let fbcon use its usual imageblit path on failure.
++ */
++bool vesafb_t386_text(struct fb_info *info, const struct fb_image *image,
++		      const u16 *cells, const u8 *font)
++{
++	struct t386_accel_cmd c;
++
++	if (!t386_accel || !READ_ONCE(t386_text) ||
++	    info->fbops->fb_imageblit != vesafb_imageblit ||
++	    info->var.bits_per_pixel != 8 ||
++	    !virt_addr_valid(cells) || !virt_addr_valid(font))
++		return false;
++
++	c = (struct t386_accel_cmd) {
++		.op = T386_ACCEL_TEXT,
++		.dst = t386_at(info, image->dx, image->dy),
++		.width = image->width, .height = image->height,
++		.fg = image->fg_color, .bg = image->bg_color,
++		.src = virt_to_phys((void *)cells),
++		.src_pitch = virt_to_phys((void *)font),
++	};
++	if (!t386_run(&c, info))
++		return true;
++
++	WRITE_ONCE(t386_text, false);
++	return false;
+ }
+ 
+ static int vesafb_pan_display(struct fb_var_screeninfo *var,
+--- a/drivers/video/fbdev/core/bitblit.c
++++ b/drivers/video/fbdev/core/bitblit.c
+@@ -18,6 +18,7 @@
+ #include <linux/console.h>
+ #include <asm/types.h>
+ #include "fbcon.h"
++#include "../vesafb-t386.h"
+ 
+ /*
+  * Accelerated handlers.
+@@ -171,6 +172,19 @@
+ 		return;
+ 
+ 	image.height = min(image.height, info->var.yres_virtual - image.dy);
++
++	/* Only whole runs of ordinary 8x16 glyphs. Leave clipping, modified
++	 * glyphs, 512-character fonts and other modes to the normal path.
++	 */
++	if (IS_BUILTIN(CONFIG_FB_VESA) && !attribute && !vc->vc_hi_font_mask &&
++	    vc->vc_font.width == 8 && vc->vc_font.height == 16 &&
++	    vc->vc_font.charcount == 256 && image.height == 16 &&
++	    image.dx < info->var.xres && count > 0 &&
++	    count <= (info->var.xres - image.dx) / 8) {
++		image.width = count * 8;
++		if (vesafb_t386_text(info, &image, s, vc->vc_font.data))
++			return;
++	}
+ 
+ 	if (attribute) {
+ 		buf = kmalloc(cellsize, GFP_ATOMIC);
