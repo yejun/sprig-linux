@@ -67,6 +67,10 @@ instructions, memory, or both.
   this needs (`bit_putcs` drew nothing below `yres`; also seen in QEMU).
 - patches/0004: vesafb has tiny386's 2D engine (where the emulator has one, port 0xf1e0) fill, copy and draw the
   console's glyphs instead of the kernel drawing them pixel by pixel; elsewhere nothing changes.
+- patches/0008: for runs of ordinary 8x16 glyphs on the 8-bit console, fbcon gives the engine the screen's cells
+  and the font and it draws the text itself (command 4; an engine without it refuses once and the kernel goes on
+  as before; `vesafb.t386_text=0` turns it off). On the Tab5 a full page of text takes 28% less time and a
+  scrolling colour listing 25% less; single characters written here and there take as long as before.
 - The cursor doesn't blink (`rcS`): blinking runs kernel code 5 times a second, enough to push programs being started
   out of the emulator's translated code (starting several programs in turn took 60% longer).
 - BusyBox's `top` redraws in place (busybox-patches/0001) instead of clearing the screen at each refresh.
