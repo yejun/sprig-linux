@@ -1,0 +1,38 @@
+ncurses 6.6: compare color pairs directly in TransformLine
+
+When CharEq is true the attributes and extended pair number already
+match, so GetPair necessarily returns the same value for both cells.
+Avoid reading the character arrays in the color reconciliation pass.
+The later comparisons that decide what to redraw are unchanged.
+
+--- a/ncurses/tty/tty_update.c
++++ b/ncurses/tty/tty_update.c
+@@ -1338,17 +1338,17 @@
+ 	int newPair;
+ 
+ 	for (n = 0; n < screen_columns(SP_PARM); n++) {
+-	    if (!CharEq(newLine[n], oldLine[n])) {
+-		oldPair = GetPair(oldLine[n]);
+-		newPair = GetPair(newLine[n]);
+-		if (oldPair != newPair
+-		    && unColor(oldLine[n]) == unColor(newLine[n])) {
+-		    if (oldPair < SP_PARM->_pair_alloc
+-			&& newPair < SP_PARM->_pair_alloc
+-			&& (isSamePair(SP_PARM->_color_pairs[oldPair],
+-				       SP_PARM->_color_pairs[newPair]))) {
+-			SetPair(oldLine[n], GetPair(newLine[n]));
+-		    }
++	    /* Equal cells always have equal pairs. This pass only needs
++	     * to reconcile different pairs with the same colors. */
++	    oldPair = GetPair(oldLine[n]);
++	    newPair = GetPair(newLine[n]);
++	    if (oldPair != newPair
++		&& unColor(oldLine[n]) == unColor(newLine[n])) {
++		if (oldPair < SP_PARM->_pair_alloc
++		    && newPair < SP_PARM->_pair_alloc
++		    && (isSamePair(SP_PARM->_color_pairs[oldPair],
++				   SP_PARM->_color_pairs[newPair]))) {
++		    SetPair(oldLine[n], newPair);
+ 		}
+ 	    }
+ 	}
