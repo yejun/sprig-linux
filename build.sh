@@ -60,17 +60,17 @@ if [[ "${FB:-}" == 1 ]]; then
 fi
 
 # BusyBox, static, i386 + musl (tools/zcc: zig cc), Pentium instructions; tc doesn't build with current kernel headers.
-# Zig's libc, built for size with a program built for size (as BusyBox is), copies, fills and measures strings a byte
-# at a time: the link at -O2 instead (ZCC_LINK_O2: tools/zcc; BusyBox's own code stays -Os, but its gzip decompressor
-# and CRC-32: busybox-patches/0003), and memcpy, memmove,
-# memset and strlen from tools/string-i386.S (REP MOVSD and STOSD, which the Tab5's emulator does in bulk). Its
-# object goes into the final link alone (CONFIG_EXTRA_LDLIBS; an archive would not be searched: zig's compiler-rt
-# defines them already, weak). The Sprig workload on the Tab5 (3x ls -lR /, nano, htop, tcc): 81.7 -> 77.8 s.
+# Link at -O2 for Zig's libc and compiler-rt (ZCC_LINK_O2 in tools/zcc). BusyBox stays at -Os except for
+# its gzip decompressor and CRC-32 (busybox-patches/0003). The i386 memcpy, memmove, memset and strlen
+# overrides reduced the original Tab5 workload (3x ls -lR /, nano, htop, tcc) from 81.7 to 77.8 s.
+# Link calloc directly too so it clears memory through the same REP STOSD memset. Pass both objects
+# on make's command line because the quotes in .config split them into separate arguments to trylink.
 "$HERE/tools/zcc" -c -o string-i386.o "$HERE/tools/string-i386.S"
+"$HERE/tools/zcc" -O2 -fno-builtin -c -o calloc.o "$HERE/tools/calloc.c"
 (cd busybox-$BBVER && make -s defconfig >/dev/null &&
- sed -i -e 's/^# CONFIG_STATIC is not set/CONFIG_STATIC=y/' -e 's/^CONFIG_TC=y/# CONFIG_TC is not set/' \
-        -e "s|^CONFIG_EXTRA_LDLIBS=.*|CONFIG_EXTRA_LDLIBS=\"-Wl,$WORK/string-i386.o\"|" .config &&
- ZCC_LINK_O2=1 make -s -j"$(nproc)" CC="$HERE/tools/zcc" HOSTCC=gcc AR="zig ar" STRIP=strip >/dev/null)
+ sed -i -e 's/^# CONFIG_STATIC is not set/CONFIG_STATIC=y/' -e 's/^CONFIG_TC=y/# CONFIG_TC is not set/' .config &&
+ ZCC_LINK_O2=1 make -s -j"$(nproc)" CC="$HERE/tools/zcc" HOSTCC=gcc AR="zig ar" STRIP=strip \
+    CONFIG_EXTRA_LDLIBS="-Wl,$WORK/string-i386.o -Wl,$WORK/calloc.o" >/dev/null)
 
 # root file system, ext4 with a journal (the emulated PC is often reset or switched off while running): BusyBox (its
 # applets linked at first boot), rootfs/ from here, a 16 MB swap file (filled, not zeros: the kernel refuses a swap
