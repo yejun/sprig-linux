@@ -7,7 +7,7 @@ Tab5), and boots in tiny386 elsewhere too.
 **Try it in your browser:** [yejun.github.io/sprig-linux](https://yejun.github.io/sprig-linux/) runs the latest
 release on tiny386 compiled to WebAssembly (nothing is saved, and there is no network beyond the page).
 
-- Linux 7.3.3, BusyBox 1.37 (static, musl), on an ext4 root file system with a 16 MB swap file
+- Linux 7.3.10, BusyBox 1.37 (static, musl), on an ext4 root file system with a 16 MB swap file
 - nano, htop, Lua, tcc (a C compiler), MicroPython, an SSH server and client (dropbear), the console mouse (gpm),
   lynx (a web browser, HTTPS with OpenSSL and checked certificates, compressed pages)
 - Midnight Commander (`mc`, a two-pane file manager, with its editor and viewer), ncdu (disk use), sqlite3, and frotz

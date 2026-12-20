@@ -8,7 +8,7 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 WORK=${WORK:-$HERE/work}
 OUT=${OUT:-$HERE/out}
-KVER=7.3.3
+KVER=7.3.10
 BBVER=1.37.0
 export KBUILD_BUILD_USER=sprig KBUILD_BUILD_HOST=sprig-linux   # (in the kernel's version string, not this computer's)
 mkdir -p "$WORK"
@@ -25,7 +25,7 @@ fi
 mkdir -p "$OUT"
 use_zig
 fetch "https://cdn.kernel.org/pub/linux/kernel/v${KVER%%.*}.x/linux-$KVER.tar.xz" linux-$KVER \
-  79c66dde66cd96877fcde8f7d36aec946b1f423d2b97b5a7b1751b75c764f3d1 "$HERE"/patches/*.patch
+  42d0e97a7573f377b98f372b69a71c4e7551c9694937917134f076d4961030a1 "$HERE"/patches/*.patch
 fetch "https://busybox.net/downloads/busybox-$BBVER.tar.bz2" busybox-$BBVER \
   3311dff32e746499f4df0d5df04d7eb396382d7e108bb9250e7b519b837043a4 "$HERE"/busybox-patches/*.patch
 fetch_tiny386   # (its loader)

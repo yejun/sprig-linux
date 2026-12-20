@@ -63,8 +63,9 @@ instructions, memory, or both.
   maps the linear frame buffer and describes it to the kernel as a VESA frame buffer for vesafb; 100 x 37
   characters and the boot logo. It needs 1 MB of video memory (`vga_mem_size`). `quiet` would hide the logo.
 - Scrolling pans instead of redrawing every character: fbcon's legacy acceleration code and vesafb moving the display
-  start with the Bochs VBE interface's Y offset (`video=vesafb:ypan`, patches/0003). patches/0001 fixes a kernel bug
-  this needs (`bit_putcs` drew nothing below `yres`; also seen in QEMU).
+  start with the Bochs VBE interface's Y offset (`video=vesafb:ypan`, patches/0003). The kernel bug that stood in
+  the way (`bit_putcs` drew nothing below `yres`; also seen in QEMU) is fixed in Linux since 7.3.4, so patches/0001
+  is gone.
 - patches/0004: vesafb has tiny386's 2D engine (where the emulator has one, port 0xf1e0) fill, copy and draw the
   console's glyphs instead of the kernel drawing them pixel by pixel; elsewhere nothing changes.
 - patches/0008: for runs of ordinary 8x16 glyphs on the 8-bit console, fbcon gives the engine the screen's cells
